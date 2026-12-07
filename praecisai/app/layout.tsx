@@ -3,6 +3,7 @@ import { Sora, Inter } from 'next/font/google';
 import './globals.css';
 import { Providers } from './providers';
 import { DeferredGTM } from './components/DeferredGTM';
+import { ConsoleCard } from './components/ConsoleCard';
 import { cn } from "@/lib/utils";
 import { WHATSAPP_TEL } from '@/lib/utils/whatsapp';
 
@@ -167,6 +168,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           }}
         />
         <DeferredGTM gtmId="GTM-MJ2RJX2F" />
+        <ConsoleCard />
         <Providers>{children}</Providers>
       </body>
     </html>
