@@ -168,4 +168,48 @@ export class AisensyService {
 
     this.logger.log(`AiSensy text sent campaign=${params.campaignName} dest=${destination}`);
   }
+
+  /**
+   * Send any Document-header template with a PDF attached (used by the
+   * nightly owner reports). Same API call as sendStatement, but the campaign
+   * and body variables are the caller's, not the per-segment statement ones.
+   */
+  async sendWithDocument(params: {
+    campaignName: string;
+    destinationPhone: string;
+    userName: string;
+    templateParams: string[];
+    pdfUrl: string;
+    pdfFilename: string;
+    apiKeyOverride?: string;
+  }): Promise<void> {
+    const apiKey = params.apiKeyOverride || this.config.get<string>('AISENSY_API_KEY');
+    if (!apiKey) throw new BadRequestException('No AiSensy API key configured for this business');
+
+    const digits = params.destinationPhone.replace(/\D/g, '');
+    const destination = digits.length === 10 ? `91${digits}` : digits;
+
+    const res = await fetch(AISENSY_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        apiKey,
+        campaignName: params.campaignName,
+        destination,
+        userName: params.userName,
+        templateParams: params.templateParams,
+        media: { url: params.pdfUrl, filename: params.pdfFilename },
+      }),
+    });
+
+    const text = await res.text();
+    if (!res.ok) {
+      this.logger.error(
+        `AiSensy document send failed (${res.status}) campaign=${params.campaignName} dest=${destination}: ${text}`,
+      );
+      throw new WhatsappProviderError(`WhatsApp send failed: ${text || res.statusText}`, text || res.statusText, res.status);
+    }
+
+    this.logger.log(`AiSensy document sent campaign=${params.campaignName} dest=${destination}`);
+  }
 }

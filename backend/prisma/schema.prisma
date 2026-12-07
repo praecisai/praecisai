@@ -202,6 +202,20 @@ model Business {
   // default because it is a courtesy message the party asked for by giving the
   // cheque, and it goes only to parties who have a pending cheque on file.
   pdc_reminder_enabled      Boolean              @default(true)
+  // Nightly owner reports: the four Reports-page summaries (+ PDF) sent on
+  // WhatsApp to the business owner's own number(s) at owner_report_time IST.
+  // OFF by default; switched on per business from /admin. Independent of every
+  // customer-facing send. owner_report_last_sent_on (IST YYYY-MM-DD) is the
+  // once-per-day claim, so a redeploy or a second instance never double-sends.
+  owner_report_enabled      Boolean              @default(false)
+  owner_report_phones       String[]             @default([])
+  owner_report_time         String               @default("22:00")
+  owner_report_types        String[]             @default(["POSITIVE", "NEGATIVE", "ESCALATION", "OVERVIEW"])
+  owner_report_last_sent_on String?
+  owner_report_last_status  String?
+  // Running count of report messages delivered to the owner (our cost, never
+  // billed to the tenant); shown read-only in the tenant's Settings.
+  owner_report_messages_sent Int                 @default(0)
   // Per-segment override for how many days must pass before the same party may
   // receive another automated statement. Null = platform defaults
   // (Soft Reminder 15 days, every other contactable segment 7 days).

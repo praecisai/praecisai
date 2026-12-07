@@ -489,6 +489,17 @@ export class WhatsappService {
       return { handled: false, reason: 'no sender' };
     }
 
+    // A reply from a business owner's report number (nightly owner reports) is
+    // not a customer reply: never match it to a pending call or a customer.
+    const last10 = sender.slice(-10);
+    const ownerNumber = await this.prisma.business.findFirst({
+      where: { owner_report_phones: { hasSome: [`91${last10}`, last10, sender] } },
+      select: { id: true },
+    });
+    if (ownerNumber) {
+      return { handled: false, reason: 'owner report number' };
+    }
+
     // A 10-digit number inside the message = "send it to this number instead"
     const providedNumber = extractIndianMobile(text);
 

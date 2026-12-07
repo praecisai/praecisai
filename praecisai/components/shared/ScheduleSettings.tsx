@@ -224,6 +224,38 @@ export function ScheduleSettings() {
         </p>
       </div>
 
+      {/* Nightly owner reports: configured by PraecisAI in admin; read-only here.
+          These messages are sent from our side and never charged. */}
+      {(b?.owner_report_enabled || (b?.owner_report_messages_sent ?? 0) > 0) && (
+        <div className="rounded-xl border p-4 space-y-2" style={{ borderColor: 'var(--caramel)', background: 'var(--surface-warm)' }}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <MessageSquare size={15} className="text-[var(--mahogany)]" />
+              <h4 className="text-sm font-semibold text-[var(--dark-brown)]">Messages sent to owner</h4>
+            </div>
+            <span
+              className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
+              style={{
+                background: b?.owner_report_enabled ? '#2E7D3218' : 'var(--sand)',
+                color: b?.owner_report_enabled ? '#2E7D32' : 'var(--walnut)',
+              }}
+            >
+              {b?.owner_report_enabled ? 'On' : 'Off'}
+            </span>
+          </div>
+          <p className="text-2xl font-bold text-[var(--dark-brown)]">
+            {(b?.owner_report_messages_sent ?? 0).toLocaleString('en-IN')}
+            <span className="text-xs font-normal text-[var(--walnut)]"> report messages sent</span>
+          </p>
+          <p className="text-[11px] text-[var(--walnut)]">
+            Your daily Positive, Negative, Escalation and Segment Overview reports on WhatsApp
+            {b?.owner_report_time ? `, sent at ${hourLabel(Number(String(b.owner_report_time).split(':')[0]))}` : ''}
+            {b?.owner_report_last_sent_on ? ` · last sent ${b.owner_report_last_sent_on}` : ''}.
+            These are sent by PraecisAI and are not charged to your credits.
+          </p>
+        </div>
+      )}
+
       {!valid && (
         <p className="text-xs" style={{ color: '#C62828' }}>
           {tooManySlots

@@ -665,6 +665,41 @@ export function useAdminCreditHistory(id: string) {
   });
 }
 
+// ─── Nightly owner WhatsApp reports (per tenant) ─────────────────────────────
+
+export function useAdminOwnerReports(id: string) {
+  return useQuery({
+    queryKey: ['admin', 'owner-reports', id],
+    queryFn: async () => {
+      const res = await adminApi.get(`/admin/tenants/${id}/owner-reports`);
+      return res.data.data;
+    },
+    enabled: !!id,
+  });
+}
+
+export function useAdminUpdateOwnerReports(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (data: { enabled?: boolean; phones?: string[]; time?: string; types?: string[] }) => {
+      const res = await adminApi.patch(`/admin/tenants/${id}/owner-reports`, data);
+      return res.data.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'owner-reports', id] }),
+  });
+}
+
+export function useAdminSendOwnerReportsNow(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (data: { types?: string[] } = {}) => {
+      const res = await adminApi.post(`/admin/tenants/${id}/owner-reports/send-now`, data);
+      return res.data.data as { results: Array<{ type: string; phone: string; ok: boolean; error?: string }> };
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'owner-reports', id] }),
+  });
+}
+
 export function formatPaise(paise: number | null | undefined): string {
   if (paise === null || paise === undefined) return '-';
   return `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

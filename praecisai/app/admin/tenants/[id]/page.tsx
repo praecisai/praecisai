@@ -17,6 +17,7 @@ import { TenantForm, TenantFormValues } from '../../../../components/admin/Tenan
 import { CallerNumbersPanel } from '../../../../components/admin/CallerNumbersPanel';
 import { OfflinePaymentForm } from '../../../../components/admin/OfflinePaymentForm';
 import { AddCreditsCard } from '../../../../components/admin/AddCreditsCard';
+import { OwnerReportsCard } from '../../../../components/admin/OwnerReportsCard';
 import { CheckCircle2, Circle, RefreshCcw, Users, Link2, Trash2, AlertTriangle, MessageCircle, Cpu } from 'lucide-react';
 
 /** Plan-aware label for the payment row so trial vs full onboarding is clear. */
@@ -252,6 +253,8 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
           </div>
 
           <CallerNumbersPanel tenantId={id} />
+
+          <OwnerReportsCard tenantId={id} />
 
           {/* Users */}
           <div className="glass-card p-5">
