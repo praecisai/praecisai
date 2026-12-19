@@ -1,8 +1,9 @@
 /**
  * Prepaid credit packs. All amounts are integer PAISE, no GST.
  *
- * - 1 call credit = 1 minute of AI calling. Calls are charged per second
- *   (a 45-second call uses 0.75 credits); unanswered calls cost nothing.
+ * - 1 call credit = 1 minute of AI calling. Each answered call is rounded up
+ *   to the next full minute (a 45-second call uses 1 credit, 70 seconds uses
+ *   2), matching how Bolna bills us; unanswered calls cost nothing.
  * - 1 WhatsApp credit = 1 message sent. Failed sends cost nothing.
  *
  * The per-minute rate depends on the AI model the business calls with
@@ -138,14 +139,15 @@ export function findPack(id: string | null | undefined): CreditPack | null {
 }
 
 /**
- * Call credits used by a call: per second, rounded to 2 decimals. A call with
- * no recorded duration (never connected) uses nothing.
+ * Call credits used by a call: every started minute counts as a full minute.
+ * A call with no recorded duration (never connected) uses nothing. Calls
+ * charged before this rule kept their per-second charge in the ledger.
  */
 export function callCreditsForSeconds(
   seconds: number | null | undefined,
 ): number {
   if (!seconds || seconds <= 0) return 0;
-  return Math.round((seconds / 60) * 100) / 100;
+  return Math.ceil(seconds / 60);
 }
 
 /** Rounds a balance to 2 decimals so float drift never shows up in the UI. */

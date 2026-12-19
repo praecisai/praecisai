@@ -1014,7 +1014,7 @@ model RazorpayEvent {
 // also writes a CreditTransaction row, so the ledger always explains them.
 model CreditAccount {
   business_id            String  @id
-  // Minutes of AI calling left (fractional: calls are charged per second)
+  // Minutes of AI calling left (fractional: calls before 2026-12 were charged per second; now per started minute)
   call_credits           Float   @default(0)
   // WhatsApp messages left
   whatsapp_credits       Float   @default(0)

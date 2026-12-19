@@ -236,7 +236,7 @@ export class CreditsService {
 
   // ─── Usage (called after the fact) ──────────────────────────────────────────
 
-  /** Charge a finished call: per second of talk time. Safe to call twice. */
+  /** Charge a finished call: per started minute of talk time. Safe to call twice. */
   async chargeCall(callLogId: string): Promise<void> {
     const log = await this.prisma.callLog.findUnique({
       where: { id: callLogId },
@@ -251,7 +251,7 @@ export class CreditsService {
       -credits,
       'USAGE',
       log.id,
-      `AI call: ${Math.round(log.duration_seconds ?? 0)} seconds`,
+      `AI call: ${Math.round(log.duration_seconds ?? 0)} seconds, charged ${credits} minute${credits === 1 ? '' : 's'}`,
     );
     if (applied) await this.afterDebit(log.business_id, 'CALL');
   }

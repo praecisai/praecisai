@@ -30,7 +30,7 @@ export default function CreditPricingTables() {
           </div>
           <div>
             <p className="font-display text-[14px] sm:text-[16px] font-semibold text-[var(--dark-brown)]">AI call credits</p>
-            <p className="font-body text-[11px] sm:text-[12px] text-[var(--walnut)]">1 credit = 1 minute of talk time</p>
+            <p className="font-body text-[11px] sm:text-[12px] text-[var(--walnut)]">1 credit = 1 minute, each call rounded up to the full minute</p>
           </div>
         </div>
 

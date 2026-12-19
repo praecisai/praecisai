@@ -202,7 +202,7 @@ export function CreditsPanel() {
           threshold={data.call.threshold}
           low={data.credit_billing && data.call.low}
           usedThisMonth={data.call.used_this_month}
-          footnote={`1 credit = 1 minute of calling · ${planName} · unanswered calls are free`}
+          footnote={`1 credit = 1 minute, each call rounded up to the full minute · ${planName} · unanswered calls are free`}
         />
         <BalanceCard
           kind="WHATSAPP"

@@ -3,7 +3,8 @@
  * Mirrors backend/src/modules/billing/credit-packs.util.ts, which decides what
  * is actually charged. Keep the two in sync.
  *
- * 1 call credit = 1 minute of AI calling (charged per second).
+ * 1 call credit = 1 minute of AI calling (each answered call rounded up to
+ * the next full minute).
  * 1 WhatsApp credit = 1 message sent.
  */
 

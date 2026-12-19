@@ -977,7 +977,7 @@ export class CallingService {
       },
     });
 
-    // Prepaid credits: charge the talk time (per second). Idempotent per call,
+    // Prepaid credits: charge the talk time (per started minute). Idempotent per call,
     // so a repeated "completed" webhook never charges twice.
     const charged = await this.prisma.callLog.findUnique({
       where: { retell_call_id: callId },

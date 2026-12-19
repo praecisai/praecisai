@@ -252,8 +252,8 @@ export default function BillingPage() {
           </div>
 
           <p className="text-xs text-[var(--walnut)] mt-3">
-            1 call credit = 1 minute of talk time (charged per second) · 1 WhatsApp credit = 1 message sent. Calls nobody
-            answered and messages that failed use no credits.
+            1 call credit = 1 minute. Each answered call is rounded up to the next full minute · 1 WhatsApp credit = 1
+            message sent. Calls nobody answered and messages that failed use no credits.
           </p>
 
           {perCall.length > 0 && (
