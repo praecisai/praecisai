@@ -218,3 +218,21 @@ export function parseIndianDate(raw: string): Date | null {
 
   return null;
 }
+
+/**
+ * Whole days from a bill date to today in India (IST). A bill dated in the
+ * future counts as 0. Used instead of an uploaded "days" column, which some
+ * Tally exports compute against a wrong report date.
+ */
+export function daysSinceBillDate(billDate: Date, now: Date = new Date()): number {
+  const ist = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now); // "YYYY-MM-DD"
+  const [y, m, d] = ist.split('-').map(Number);
+  const today = Date.UTC(y, m - 1, d);
+  const bill = Date.UTC(billDate.getFullYear(), billDate.getMonth(), billDate.getDate());
+  return Math.max(0, Math.round((today - bill) / 86_400_000));
+}

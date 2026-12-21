@@ -317,7 +317,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
               ) : (
                 <p className="text-xs text-[var(--walnut)]">No subscription yet</p>
               )}
-              {!['PAID', 'ACTIVE'].includes(tenant.onboarding_status) && <OfflinePaymentForm tenantId={id} />}
+              <OfflinePaymentForm tenantId={id} renewal={tenant.onboarding_status !== 'PENDING' && !!tenant.billing_subscriptions?.[0]?.next_debit_date} />
             </div>
           )}
 

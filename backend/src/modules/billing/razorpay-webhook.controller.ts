@@ -88,7 +88,13 @@ export class RazorpayWebhookController {
               method: payment.method,
               tokenId: payment.token_id,
             });
-            if (!credits) {
+            const renewal = credits
+              ? null
+              : await this.billing.handleRenewalCaptured({
+                  razorpayOrderId: payment.order_id,
+                  razorpayPaymentId: payment.id,
+                });
+            if (!credits && !renewal) {
               await this.billing.handleTrialCaptured({
                 razorpayOrderId: payment.order_id,
                 razorpayPaymentId: payment.id,

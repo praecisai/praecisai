@@ -12,6 +12,7 @@ import {
   parsePhones,
   phoneColumnScore,
   parseIndianDate,
+  daysSinceBillDate,
   getSegment,
   getAgingBucket,
   DEFAULT_SEGMENT_RULES,
@@ -274,17 +275,25 @@ export class ImportService {
       // fallbacks dialed when the primary goes unanswered.
       const phones = mapped.phone ? parsePhones(mapped.phone) : [];
 
+      // Days come from the bill date whenever the file has one: an uploaded
+      // days column can be computed against a wrong report date (a Tally
+      // export dated months ahead made 3-day-old bills read 143 days). The
+      // file's days column is only used for rows without a bill date.
+      const billDate = mapped.invoice_date ? parseIndianDate(String(mapped.invoice_date)) : null;
+      const daysOverdue = billDate
+        ? daysSinceBillDate(billDate)
+        : parseInt(String(mapped.days_overdue ?? '0')) || 0;
+
       parsedRows.push({
         name: String(mapped.customer_name ?? '').trim(),
         phone: phones[0] ?? null,
         altPhones: phones.slice(1),
         city: mapped.city ? String(mapped.city).trim() : null,
         invoiceNumber: String(mapped.invoice_number ?? '').trim(),
-        invoiceDate:
-          (mapped.invoice_date ? parseIndianDate(String(mapped.invoice_date)) : null) ?? new Date(),
+        invoiceDate: billDate ?? new Date(),
         billAmount: isNaN(billAmountRaw) ? null : billAmountRaw,
         dueAmount,
-        daysOverdue: parseInt(String(mapped.days_overdue ?? '0')) || 0,
+        daysOverdue,
         agent: mapped.sales_agent ? String(mapped.sales_agent).trim() : null,
       });
     }

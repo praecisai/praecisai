@@ -4,7 +4,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { DemoRunStatus, CallStatus } from '@prisma/client';
 import { TenantKeysService } from '../../billing/tenant-keys.service';
 import { CallerNumberService } from '../../billing/caller-number.service';
-import { CreditsHeldError, CreditsService } from '../../billing/credits.service';
+import { CreditsHeldError, CreditsService, PlanExpiredError } from '../../billing/credits.service';
 
 // Pacing: one dial every 5s (~12/min, ~720/hr). Indian operators flag a CLI
 // that emits a dense burst of short, unanswered calls, and a flagged CLI is
@@ -60,10 +60,13 @@ export class CallProcessor extends WorkerHost {
         }
         await this.prisma.callLog.update({
           where: { id: callLogId },
-          data: { call_status: CallStatus.FAILED, status_reason: 'Out of call credits' },
+          data: {
+            call_status: CallStatus.FAILED,
+            status_reason: err instanceof PlanExpiredError ? 'Plan not renewed' : 'Out of call credits',
+          },
         });
         console.warn(`Skipped callLog ${callLogId}: ${err?.message}`);
-        return { skipped: true, reason: 'OUT_OF_CREDITS' };
+        return { skipped: true, reason: err instanceof PlanExpiredError ? 'PLAN_EXPIRED' : 'OUT_OF_CREDITS' };
       }
     }
 

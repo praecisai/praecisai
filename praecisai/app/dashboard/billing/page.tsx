@@ -7,8 +7,10 @@ import { TopHeader } from '../../../components/layout/Sidebar';
 import { BillingBanners } from '../../../components/shared/BillingBanners';
 import { Select } from '../../../components/ui/Select';
 import { CreditsPanel } from '../../../components/billing/CreditsPanel';
+import { usePayPlan } from '../../../components/billing/usePayPlan';
 import {
   useBillingSummary,
+  useBillingAccess,
   useBillingUsage,
   useInvoicePdf,
   useSimulateMonthlyCharge,
@@ -49,6 +51,9 @@ export default function BillingPage() {
   const { data: usage, isLoading: usageLoading } = useBillingUsage(month);
   const pdf = useInvoicePdf();
   const simulateCharge = useSimulateMonthlyCharge();
+  const { data: access } = useBillingAccess();
+  const planStatus = access?.plan_status;
+  const { pay, paying } = usePayPlan();
   // Per-call table filters (client-side, over the month's calls)
   const [callSearch, setCallSearch] = useState('');
   const [onlyRecorded, setOnlyRecorded] = useState(false);
@@ -114,7 +119,7 @@ export default function BillingPage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="p-4 rounded-xl" style={{ background: 'var(--sand)' }}>
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--walnut)]">
-                {sub?.mandate_type === 'offline' ? 'Next payment due' : 'Next auto-debit'}
+                {sub?.mandate_type === 'offline' ? 'Plan ends on' : 'Next auto-debit'}
               </p>
               <p className="text-lg font-bold text-[var(--dark-brown)] mt-1 flex items-center gap-2">
                 <CalendarClock size={16} className="text-[var(--mahogany)]" />
@@ -170,6 +175,64 @@ export default function BillingPage() {
               )}
             </div>
           </div>
+
+          {/* Pay for the next period, or switch to yearly */}
+          {planStatus && planStatus.phase !== 'NONE' && (
+            <div
+              className="mt-4 p-4 rounded-xl flex flex-col lg:flex-row lg:items-center gap-3 justify-between"
+              style={{ border: '1px solid rgba(176,137,104,0.35)' }}
+            >
+              <div className="text-sm text-[var(--dark-brown)]">
+                <p className="font-semibold">
+                  {planStatus.phase === 'EXPIRED'
+                    ? 'Plan not renewed: AI calls and WhatsApp are stopped'
+                    : planStatus.phase === 'GRACE'
+                      ? `Plan ended on ${fmtDate(planStatus.ends_at)}`
+                      : `Plan active until ${fmtDate(planStatus.ends_at)}`}
+                </p>
+                <p className="text-xs text-[var(--walnut)] mt-1">
+                  {planStatus.auto_debit
+                    ? 'Renews automatically by auto-debit.'
+                    : planStatus.phase === 'GRACE'
+                      ? `Pay to renew. AI calls and WhatsApp stop on ${fmtDate(planStatus.blocks_at)} if unpaid.`
+                      : planStatus.phase === 'EXPIRED'
+                        ? 'Pay to restart them. Your credits are kept.'
+                        : 'Paying now adds a full period after the current end date.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {!planStatus.auto_debit && planStatus.plan !== 'YEARLY' && (
+                  <button
+                    onClick={() => pay('MONTHLY')}
+                    disabled={!!paying}
+                    className="px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-60"
+                    style={{ background: 'var(--mahogany)', color: 'var(--cream)' }}
+                  >
+                    {paying === 'MONTHLY' ? 'Opening…' : 'Pay ₹5,000 for 1 month'}
+                  </button>
+                )}
+                {planStatus.plan === 'YEARLY' && !planStatus.auto_debit ? (
+                  <button
+                    onClick={() => pay('YEARLY')}
+                    disabled={!!paying}
+                    className="px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-60"
+                    style={{ background: 'var(--mahogany)', color: 'var(--cream)' }}
+                  >
+                    {paying === 'YEARLY' ? 'Opening…' : 'Pay ₹40,000 for 1 year'}
+                  </button>
+                ) : planStatus.plan !== 'YEARLY' ? (
+                  <button
+                    onClick={() => pay('YEARLY')}
+                    disabled={!!paying}
+                    className="px-4 py-2 rounded-lg text-sm font-semibold border text-[var(--mahogany)] disabled:opacity-60"
+                    style={{ borderColor: 'var(--caramel)' }}
+                  >
+                    {paying === 'YEARLY' ? 'Opening…' : 'Switch to yearly: ₹40,000 for 1 year'}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          )}
 
           {/* Invoices */}
           <div className="mt-5">

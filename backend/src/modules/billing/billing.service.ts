@@ -31,6 +31,7 @@ import {
 } from './billing-math.util';
 import { Coupon, BillingPayment, OnboardingStatus } from '@prisma/client';
 import { isPlatformOwner } from '../../common/constants/platform-owner';
+import { planStatus, planBanner, nextPeriodEnd } from './plan-status.util';
 
 @Injectable()
 export class BillingService {
@@ -351,11 +352,12 @@ export class BillingService {
         : Promise.resolve(null),
       this.prisma.billingSubscription.findUnique({
         where: { business_id: businessId },
-        select: { plan_amount: true },
+        select: { business_id: true, plan_amount: true, next_debit_date: true, status: true, mandate_type: true },
       }),
     ]);
 
     const now = new Date();
+    const plan_status = planStatus(subscription, business?.onboarding_status, now);
     const trialActive = !!business?.trial_ends_at && business.trial_ends_at > now;
     const paid =
       business?.onboarding_status === OnboardingStatus.PAID ||
@@ -395,6 +397,8 @@ export class BillingService {
       trial_days_left: trialActive
         ? Math.max(1, Math.ceil((business!.trial_ends_at!.getTime() - now.getTime()) / 86400000))
         : 0,
+      // Monthly / yearly renewal: reminder, grace popup, blocked after grace
+      plan_status,
     };
   }
 
@@ -560,6 +564,127 @@ export class BillingService {
     this.logger.warn(`Subscription ${kind} for business ${sub.business_id}: campaigns paused`);
   }
 
+  // ─── Plan renewal (one-time payment for the next month or year) ─────────────
+
+  /**
+   * Pay for the next plan period from Billing & Usage: renew the current plan,
+   * or switch monthly → yearly. A one-time Razorpay order (no mandate). Paying
+   * late keeps the cycle: the new period starts at the old end date.
+   */
+  async createRenewalCheckout(businessId: string, plan: BillingPlan) {
+    if (plan !== 'MONTHLY' && plan !== 'YEARLY') throw new BadRequestException('Plan must be monthly or yearly');
+    const [business, sub] = await Promise.all([
+      this.prisma.business.findUnique({ where: { id: businessId }, select: { onboarding_status: true } }),
+      this.prisma.billingSubscription.findUnique({ where: { business_id: businessId } }),
+    ]);
+    if (!business) throw new NotFoundException('Business not found');
+    const status = planStatus(sub, business.onboarding_status);
+    if (!sub || status.phase === 'NONE')
+      throw new BadRequestException('There is no plan to renew yet: choose a plan first');
+    if (status.auto_debit && plan === status.plan)
+      throw new BadRequestException('Your plan renews automatically by auto-debit');
+
+    const amount = planAmountPaise(plan);
+    const order = await this.razorpay.createOrder({
+      amountPaise: amount,
+      receipt: `plan_${businessId.slice(0, 8)}_${Date.now()}`,
+      notes: { praecis_business_id: businessId, praecis_type: 'plan_renewal', praecis_plan: plan },
+    });
+    const payment = await this.prisma.billingPayment.create({
+      data: {
+        business_id: businessId,
+        type: 'SUBSCRIPTION',
+        razorpay_order_id: order.id,
+        base_amount: amount,
+        subscription_component: amount,
+        gst_amount: 0,
+        total_amount: amount,
+        status: 'CREATED',
+      },
+    });
+    const ends = nextPeriodEnd(sub.next_debit_date, plan);
+    return {
+      mock: this.razorpay.isMock,
+      razorpay_key_id: this.razorpay.keyId ?? null,
+      order_id: order.id,
+      payment_record_id: payment.id,
+      amount_paise: amount,
+      plan,
+      new_end_date: ends,
+      description: plan === 'YEARLY' ? 'PraecisAI yearly plan' : 'PraecisAI monthly plan',
+    };
+  }
+
+  async verifyRenewalCheckout(
+    businessId: string,
+    dto: { order_id: string; payment_id: string; signature: string },
+  ) {
+    const pending = await this.prisma.billingPayment.findFirst({
+      where: { business_id: businessId, razorpay_order_id: dto.order_id, type: 'SUBSCRIPTION' },
+    });
+    if (!pending) throw new BadRequestException('No plan payment found for this order');
+    const ok = this.razorpay.verifyOrderPaymentSignature({
+      orderId: dto.order_id,
+      paymentId: dto.payment_id,
+      signature: dto.signature,
+    });
+    if (!ok) throw new BadRequestException('Payment verification failed');
+    return this.handleRenewalCaptured({ razorpayOrderId: dto.order_id, razorpayPaymentId: dto.payment_id });
+  }
+
+  /**
+   * payment.captured for a plan renewal order. Idempotent. Returns null when
+   * the order is not a plan renewal (so the webhook can try the next kind).
+   */
+  async handleRenewalCaptured(opts: { razorpayOrderId: string; razorpayPaymentId: string }) {
+    const payment = await this.prisma.billingPayment.findFirst({
+      where: { razorpay_order_id: opts.razorpayOrderId, type: 'SUBSCRIPTION' },
+      orderBy: { created_at: 'desc' },
+    });
+    if (!payment) return null;
+    if (payment.status === 'PAID') return payment;
+
+    const plan = planFromAmount(payment.subscription_component);
+    const paid = await this.prisma.$transaction(async (tx) => {
+      const p = await tx.billingPayment.update({
+        where: { id: payment.id },
+        data: { status: 'PAID', paid_at: new Date(), razorpay_payment_id: opts.razorpayPaymentId },
+      });
+      await this.extendPlan(tx, payment.business_id, plan);
+      return p;
+    });
+
+    await this.notifications.resolveOpen(payment.business_id, 'MANDATE_FAILED');
+    await this.invoices.createForPayment(paid);
+    this.logger.log(`Plan renewal (${plan}) paid for business ${payment.business_id}`);
+    this.salesSheet.logPayment(paid.id);
+    return paid;
+  }
+
+  /** Move the plan end date one period on and lift any block. */
+  async extendPlan(tx: any, businessId: string, plan: BillingPlan) {
+    const sub = await tx.billingSubscription.findUnique({ where: { business_id: businessId } });
+    const nextEnd = nextPeriodEnd(sub?.next_debit_date ?? null, plan);
+    await tx.billingSubscription.upsert({
+      where: { business_id: businessId },
+      create: {
+        business_id: businessId,
+        plan_amount: planAmountPaise(plan),
+        status: 'ACTIVE',
+        mandate_type: 'offline',
+        next_debit_date: nextEnd,
+      },
+      update: {
+        plan_amount: planAmountPaise(plan),
+        status: 'ACTIVE',
+        // A manual payment is not an auto-debit; keep an existing mandate's type
+        ...(sub?.mandate_type ? {} : { mandate_type: 'offline' }),
+        next_debit_date: nextEnd,
+      },
+    });
+    return nextEnd;
+  }
+
   // ─── Client-facing reads ────────────────────────────────────────────────────
 
   async summary(businessId: string) {
@@ -583,6 +708,7 @@ export class BillingService {
       this.notifications.openBanners(businessId),
     ]);
     const creditBanners = await this.credits.lowCreditBanners(businessId);
+    const renewal = planBanner(planStatus(subscription, business?.onboarding_status));
 
     const onboardingPayment = payments.find((p) => p.type === 'ONBOARDING' && p.status === 'PAID') ?? null;
 
@@ -603,7 +729,7 @@ export class BillingService {
       onboarding_payment: onboardingPayment,
       payments,
       invoices: invoiceList,
-      banners: [...creditBanners, ...banners],
+      banners: [...(renewal ? [renewal] : []), ...creditBanners, ...banners],
     };
   }
 

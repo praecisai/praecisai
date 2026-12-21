@@ -13,7 +13,7 @@ const LIST_PRICE = { MONTHLY: 5000, YEARLY: 40000 } as const;
  * tenant stops seeing "Choose your plan", gets an invoice, and nothing is
  * auto-debited: the next payment date is shown so it can be collected again.
  */
-export function OfflinePaymentForm({ tenantId }: { tenantId: string }) {
+export function OfflinePaymentForm({ tenantId, renewal = false }: { tenantId: string; renewal?: boolean }) {
   const record = useAdminRecordOfflinePayment(tenantId);
   const [plan, setPlan] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
   const [amount, setAmount] = useState(String(LIST_PRICE.MONTHLY));
@@ -33,7 +33,8 @@ export function OfflinePaymentForm({ tenantId }: { tenantId: string }) {
     record.mutate(
       { plan, amount: n, paid_on: paidOn },
       {
-        onSuccess: () => toast.success('Plan marked as paid: invoice issued'),
+        onSuccess: () =>
+          toast.success(renewal ? 'Renewal recorded: plan end date moved on, invoice issued' : 'Plan marked as paid: invoice issued'),
         onError: (e: any) => toast.error(e.message),
       },
     );
@@ -41,7 +42,9 @@ export function OfflinePaymentForm({ tenantId }: { tenantId: string }) {
 
   return (
     <div className="mt-3 pt-3 border-t space-y-2.5" style={{ borderColor: 'rgba(221,184,146,0.4)' }}>
-      <p className="text-xs font-semibold text-[var(--dark-brown)]">Paid outside Razorpay?</p>
+      <p className="text-xs font-semibold text-[var(--dark-brown)]">
+        {renewal ? 'Renewal paid outside Razorpay?' : 'Paid outside Razorpay?'}
+      </p>
       <div className="inline-flex rounded-lg p-1 w-full" style={{ background: 'var(--sand)' }}>
         {(['MONTHLY', 'YEARLY'] as const).map((p) => (
           <button
@@ -72,7 +75,7 @@ export function OfflinePaymentForm({ tenantId }: { tenantId: string }) {
         className="w-full py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
         style={{ background: 'var(--mahogany)', color: 'var(--cream)' }}
       >
-        <BadgeCheck size={14} /> {record.isPending ? 'Saving…' : 'Mark plan paid offline'}
+        <BadgeCheck size={14} /> {record.isPending ? 'Saving…' : renewal ? 'Record renewal paid offline' : 'Mark plan paid offline'}
       </button>
       <p className="text-[11px] text-[var(--walnut)]">
         Less than the list price is recorded as a discount on the invoice. No auto-debit is set up.

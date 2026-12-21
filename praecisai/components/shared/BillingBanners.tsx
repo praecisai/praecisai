@@ -1,7 +1,7 @@
 'use client';
 
 import { useBillingSummary, useBillingAccess } from '../../lib/api/hooks';
-import { AlertTriangle, PauseCircle, CreditCard, Sparkles, Gift } from 'lucide-react';
+import { AlertTriangle, PauseCircle, CreditCard, Sparkles, Gift, CalendarClock } from 'lucide-react';
 import Link from 'next/link';
 
 const KIND_STYLES: Record<string, { color: string; icon: React.ElementType }> = {
@@ -11,12 +11,15 @@ const KIND_STYLES: Record<string, { color: string; icon: React.ElementType }> = 
   TRIAL_OVER: { color: '#C62828', icon: Gift },
   AUTOPAY_FAILED: { color: '#C62828', icon: CreditCard },
   MANDATE_FAILED: { color: '#C62828', icon: PauseCircle },
+  PLAN_ENDING: { color: '#B8860B', icon: CalendarClock },
+  PLAN_GRACE: { color: '#E65100', icon: CalendarClock },
+  PLAN_EXPIRED: { color: '#C62828', icon: PauseCircle },
 };
 
 /**
  * Billing alerts on the main dashboard and in Billing & Usage: call or WhatsApp
  * credits below the customer's warning level, a failed autopay top-up, and a
- * halted subscription mandate. (Platform wallet balances are never shown to
+ * halted subscription mandate, and the monthly / yearly plan renewal. (Platform wallet balances are never shown to
  * customers.)
  */
 export function BillingBanners() {
@@ -69,7 +72,9 @@ export function BillingBanners() {
                 className="text-xs font-semibold underline underline-offset-2"
                 style={{ color: style.color }}
               >
-                {b.kind === 'MANDATE_FAILED'
+                {b.kind.startsWith('PLAN_')
+                  ? 'Pay for your plan'
+                  : b.kind === 'MANDATE_FAILED'
                   ? 'Open Billing & Usage'
                   : b.kind === 'CREDITS_EMPTY' || b.kind === 'TRIAL_OVER'
                     ? 'Add credits'

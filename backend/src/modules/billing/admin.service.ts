@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TenantKeysService } from './tenant-keys.service';
 import { isAllowedCouponPercent, planAmountPaise, planFromAmount } from './billing-math.util';
+import { nextPeriodEnd } from './plan-status.util';
 import { BillingInvoiceService } from './billing-invoice.service';
 import { isPlatformOwner } from '../../common/constants/platform-owner';
 import { SEGMENT_STYLES, VALID_STYLE_SLUGS, DEFAULT_STYLE } from '../demo/segment-styles';
@@ -454,10 +455,12 @@ export class AdminService {
       select: { onboarding_status: true },
     });
     if (!business) throw new NotFoundException('Tenant not found');
-    if (business.onboarding_status === 'PAID' || business.onboarding_status === 'ACTIVE')
-      throw new BadRequestException('This tenant has already paid for its plan');
     if (dto.plan !== 'MONTHLY' && dto.plan !== 'YEARLY')
       throw new BadRequestException('Plan must be monthly or yearly');
+    // Already past onboarding: this is a renewal for the next month / year
+    const sub = await this.prisma.billingSubscription.findUnique({ where: { business_id: id } });
+    const isRenewal =
+      business.onboarding_status !== 'PENDING' && !!sub?.next_debit_date;
     const base = planAmountPaise(dto.plan);
     const total = Math.round(Number(dto.amountRupees) * 100);
     if (!Number.isFinite(total) || total <= 0 || total > base)
@@ -466,15 +469,18 @@ export class AdminService {
     if (Number.isNaN(paidAt.getTime()) || paidAt.getTime() > Date.now() + 24 * 60 * 60 * 1000)
       throw new BadRequestException('Payment date must be today or earlier');
 
-    const nextDue = new Date(paidAt);
-    if (dto.plan === 'YEARLY') nextDue.setFullYear(nextDue.getFullYear() + 1);
+    let nextDue = new Date(paidAt);
+    if (isRenewal) {
+      // Paying late keeps the cycle: the next period starts at the old end date
+      nextDue = nextPeriodEnd(sub!.next_debit_date, dto.plan, paidAt);
+    } else if (dto.plan === 'YEARLY') nextDue.setFullYear(nextDue.getFullYear() + 1);
     else nextDue.setMonth(nextDue.getMonth() + 1);
 
     const payment = await this.prisma.$transaction(async (tx) => {
       const paid = await tx.billingPayment.create({
         data: {
           business_id: id,
-          type: 'ONBOARDING',
+          type: isRenewal ? 'SUBSCRIPTION' : 'ONBOARDING',
           base_amount: base,
           // Anything below list price shows as a discount on the invoice
           discount_amount: base - total,
@@ -501,15 +507,17 @@ export class AdminService {
           next_debit_date: nextDue,
         },
       });
-      await tx.business.update({
-        where: { id },
-        data: { onboarding_status: 'PAID' },
-      });
+      if (!isRenewal) {
+        await tx.business.update({
+          where: { id },
+          data: { onboarding_status: 'PAID' },
+        });
+      }
       return paid;
     });
 
     await this.invoices.createForPayment(payment);
-    this.logger.log(`Offline ${dto.plan} payment of ₹${total / 100} recorded for tenant ${id}`);
+    this.logger.log(`Offline ${dto.plan} ${isRenewal ? 'renewal' : 'payment'} of ₹${total / 100} recorded for tenant ${id}`);
     return this.getTenant(id);
   }
 

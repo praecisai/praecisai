@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { PlanRenewalPopup } from '../billing/PlanRenewalPopup';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useState } from 'react';
 import { createClient } from '../../lib/supabase/client';
@@ -57,6 +58,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       <div style={{ background: 'var(--cream)', minHeight: '100vh' }}>
         <Sidebar />
         <main className="lg:ml-64 min-h-screen min-w-0">{children}</main>
+        <PlanRenewalPopup />
       </div>
     </SidebarContext.Provider>
   );

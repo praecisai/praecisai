@@ -704,3 +704,23 @@ export function formatPaise(paise: number | null | undefined): string {
   if (paise === null || paise === undefined) return '-';
   return `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
+
+// ─── Plan renewal (next month / year, or switch to yearly) ──────────────────
+
+export function useCreateRenewalCheckout() {
+  return useMutation({
+    mutationFn: async (plan: 'MONTHLY' | 'YEARLY') => {
+      const res = await api.post('/billing/checkout/renewal', { plan });
+      return res.data.data;
+    },
+  });
+}
+
+export function useVerifyRenewalCheckout() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { order_id: string; payment_id: string; signature: string }) =>
+      api.post('/billing/checkout/renewal/verify', data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['billing'] }),
+  });
+}

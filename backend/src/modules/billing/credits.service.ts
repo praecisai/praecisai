@@ -28,6 +28,7 @@ import {
   roundCredits,
   whatsappPacks,
 } from './credit-packs.util';
+import { planStatus, planBlockedMessage, PlanStatus } from './plan-status.util';
 
 type Reason = 'PURCHASE' | 'AUTOPAY' | 'USAGE' | 'ADJUSTMENT' | 'TRIAL';
 
@@ -49,6 +50,8 @@ const AUTOPAY_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
 export class OutOfCreditsError extends BadRequestException {}
 /** Enough minutes overall, but they are held by calls still in progress: retry shortly. */
 export class CreditsHeldError extends OutOfCreditsError {}
+/** The plan ended more than the grace period ago and is unpaid. */
+export class PlanExpiredError extends OutOfCreditsError {}
 
 /**
  * Prepaid credits: one wallet per business (call minutes + WhatsApp messages),
@@ -183,6 +186,31 @@ export class CreditsService {
 
   // ─── Enforcement (called before dialling / sending) ────────────────────────
 
+  /** Where this business stands on its monthly / yearly plan renewal. */
+  async planStatusFor(businessId: string): Promise<PlanStatus> {
+    const [sub, business] = await Promise.all([
+      this.prisma.billingSubscription.findUnique({
+        where: { business_id: businessId },
+        select: { business_id: true, next_debit_date: true, plan_amount: true, status: true, mandate_type: true },
+      }),
+      this.prisma.business.findUnique({
+        where: { id: businessId },
+        select: { onboarding_status: true },
+      }),
+    ]);
+    return planStatus(sub, business?.onboarding_status);
+  }
+
+  /**
+   * Applies to every business with a plan (credit-billed or not): once the
+   * plan is more than PLAN_GRACE_DAYS past its end date and unpaid, no calls
+   * or WhatsApp messages go out. Credits are untouched.
+   */
+  async assertPlanActive(businessId: string): Promise<void> {
+    const s = await this.planStatusFor(businessId);
+    if (s.phase === 'EXPIRED') throw new PlanExpiredError(planBlockedMessage(s));
+  }
+
   /**
    * Throws a readable error when a credit-billed business has no call minutes
    * left. With reserveInFlight (the dialler), minutes held by calls still in
@@ -192,6 +220,7 @@ export class CreditsService {
     businessId: string,
     opts?: { reserveInFlight?: boolean },
   ): Promise<void> {
+    await this.assertPlanActive(businessId);
     if (!(await this.creditBillingOn(businessId))) return;
     let account = await this.getAccount(businessId);
     if (account.call_credits < MIN_CALL_CREDITS) {
@@ -221,6 +250,7 @@ export class CreditsService {
 
   /** Throws when a credit-billed business cannot cover `count` WhatsApp messages. */
   async assertCanSendWhatsapp(businessId: string, count = 1): Promise<void> {
+    await this.assertPlanActive(businessId);
     if (!(await this.creditBillingOn(businessId))) return;
     let account = await this.getAccount(businessId);
     if (account.whatsapp_credits < count) {

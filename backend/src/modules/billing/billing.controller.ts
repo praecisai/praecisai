@@ -36,6 +36,11 @@ class OnboardingCheckoutDto {
   plan?: BillingPlan;
 }
 
+class RenewalCheckoutDto {
+  @IsIn(['MONTHLY', 'YEARLY'])
+  plan: BillingPlan;
+}
+
 class CreditCheckoutDto {
   @IsString()
   @IsNotEmpty()
@@ -233,6 +238,17 @@ export class BillingController {
   @Post('checkout/onboarding')
   createOnboardingCheckout(@BusinessId() businessId: string, @Body() dto: OnboardingCheckoutDto) {
     return this.billing.createOnboardingCheckout(businessId, dto.code, planOf(dto.plan));
+  }
+
+  /** Pay for the next month / year of the plan (renew, or switch to yearly). */
+  @Post('checkout/renewal')
+  createRenewalCheckout(@BusinessId() businessId: string, @Body() dto: RenewalCheckoutDto) {
+    return this.billing.createRenewalCheckout(businessId, dto.plan);
+  }
+
+  @Post('checkout/renewal/verify')
+  verifyRenewalCheckout(@BusinessId() businessId: string, @Body() dto: VerifyOrderDto) {
+    return this.billing.verifyRenewalCheckout(businessId, dto);
   }
 
   @Get('summary')
